@@ -282,10 +282,422 @@ AI-generated guidance for education and triage only. **Consult a licensed techni
 
 ---
 
-## License
+## Eshwar Decision Assurance Platform (DAP)
+The Decision Assurance Platform (DAP) is a governance layer that sits above the RAG pipeline, providing enterprise-grade observability, trust scoring, drift detection, and audit capabilities. It ensures that AI-generated responses are trustworthy, auditable, and compliant with organizational standards.
 
-Proprietary — Eshwar. Update before open-sourcing.
+### Purpose
+The DAP layer addresses critical production concerns for AI systems:
 
----
+Trustworthiness: Quantifies the reliability of each AI response through multi-factor trust scoring
+Observability: Captures complete decision traces for every interaction
+Compliance: Enables audit trails, regulatory reporting, and governance oversight
+Quality Assurance: Detects knowledge gaps, retrieval drift, and systemic issues
+Security: Redacts sensitive information before persistence
+### Architecture
+The governance layer wraps the existing RAG pipeline without modifying its core behavior. It intercepts requests, collects structured trace data, evaluates trust, and persists artifacts to SQLite for dashboard analytics.
 
-**Built for Eshwar** — from rooftop tanks to farm borewells, one practical answer at a time.
+
+
+#### User Query
+    ↓
+#### DecisionAuditor (governance/auditor.py)
+    ├─→ TraceCollector (captures runtime events)
+    ├─→ RAG Pipeline (unchanged)
+    │   ├─→ Vector Retrieval
+    │   ├─→ Prompt Building
+    │   └─→ Gemini LLM
+    ├─→ PIIRedactor (sanitizes sensitive data)
+    ├─→ TrustEngine (computes trust score)
+    ├─→ SummaryGenerator (creates human-readable summary)
+    ├─→ TimelineBuilder (builds replayable timeline)
+    └─→ SQLiteGovernanceStore (persists artifacts)
+        ├─→ sessions
+        ├─→ messages
+        ├─→ retrievals
+        ├─→ tool_calls
+        ├─→ traces
+        ├─→ trust_scores
+        ├─→ knowledge_gaps
+        ├─→ drift_events
+        └─→ feedback
+### How Governance Sits Above RAG
+The governance layer is non-invasive. The DecisionAuditor class in auditor.py wraps the existing rag_pipeline.ask() function. It:
+
+Creates a session and initializes trace collection
+Executes the RAG pipeline unchanged
+Logs all retrievals, tool calls, and metadata
+Runs governance processors (PII redaction, trust scoring, summarization)
+Persists structured artifacts to SQLite
+Returns the original RAG response to the UI unchanged
+This design ensures the RAG pipeline remains simple and testable while adding enterprise capabilities transparently.
+
+### Governance Console
+The governance console is a Streamlit-based admin dashboard (admin.py) that provides real-time visibility into AI system performance, trust metrics, and operational health.
+
+#### Overview
+The Overview page provides a comprehensive platform health summary with key performance indicators and recent activity.
+
+##### Platform Health Banner
+Displays overall system status with color-coded indicators:
+
+Trust Status: Based on average trust score (≥85 green, ≥70 yellow, <70 red)
+Retrieval Status: Based on weak retrieval count (≥95% success green, ≥80% yellow, <80% red)
+Drift Status: Based on drift alert count (≥90% clean green, ≥70% yellow, <70% red)
+Knowledge Status: Based on knowledge gap count (≥85% covered green, ≥70% yellow, <70% red)
+##### KPI Cards
+Total Sessions: Cumulative number of user interactions
+Average Trust: Mean trust score across all sessions (0-100 scale)
+Average Latency: Mean response time in milliseconds
+Weak Retrieval Count: Number of sessions with poor retrieval quality
+Knowledge Gaps: Count of detected knowledge coverage gaps
+Drift Alerts: Number of detected drift events
+PII Events: Count of sessions where sensitive data was redacted
+Human Reviews Pending: Sessions awaiting manual review
+##### Sessions Over Time
+Line chart showing daily session volume over the last 7 days. Helps identify usage patterns and traffic spikes.
+
+##### Trust Distribution
+Donut chart categorizing sessions into trust score buckets:
+
+90-100: High trust sessions
+80-89: Moderate trust sessions
+70-79: Low trust sessions
+<70: Critical trust sessions
+##### Question Categories
+Bar chart showing the distribution of question types (e.g., Motor Faults, Pressure Issues, Water Quality, Pump Scheduling). Helps understand user intent patterns.
+
+##### Similarity Trend
+Line chart showing average retrieval similarity scores over time. Declining trends may indicate knowledge base staleness or embedding drift.
+
+##### Recent Alerts
+List of the most recent governance alerts including:
+
+Drift events with severity and description
+Knowledge gap detections
+Low trust session warnings
+PII redaction confirmations
+##### Recent Sessions
+Table of the most recent sessions with session ID, user ID, and timestamp for quick access to detailed replay.
+
+##### Trust Analyzer
+The Trust Analyzer page provides detailed visibility into trust scoring mechanics and session-level trust performance.
+
+##### Metrics Explained
+Average Trust: The mean trust score across all evaluated sessions. Trust scores range from 0-100, with higher values indicating more reliable responses.
+
+Highest Trust: The maximum trust score recorded across all sessions. Indicates the best-case system performance.
+
+Lowest Trust: The minimum trust score recorded across all sessions. Highlights the worst-case performance requiring investigation.
+
+Average Similarity: The mean semantic similarity score between queries and retrieved chunks (0-1 scale). Higher values indicate better retrieval relevance.
+
+Average Sources: The mean number of unique documents retrieved per session. Indicates source diversity and evidence breadth.
+
+Evidence Strength: A normalized score (0-1) derived from average similarity. Represents how well the retrieved evidence matches the query semantically.
+
+Retrieval Quality: The trust engine's confidence assessment (0-1), independent of raw similarity. Reflects the system's confidence in retrieval success.
+
+Latency: The mean response time in milliseconds. Lower values indicate better performance. Used as a factor in trust scoring.
+
+##### Trust Trend
+Line chart showing average trust scores over time (last 6 data points). Helps identify whether trust is improving, stable, or declining.
+
+##### Trust Distribution
+Bar chart showing the count of sessions in each trust score bucket (90-100, 80-89, 70-79, <70). Helps understand the overall trust profile.
+
+##### Trust Score Breakdown
+Progress bars showing the contribution of each factor to the trust score:
+
+Evidence Strength: Similarity-based retrieval quality
+Retrieval Quality: Trust engine confidence signal
+Source Diversity: Ratio of unique documents to total retrievals
+Latency: Performance factor (lower is better)
+Overall Trust Gauge
+A visual gauge displaying the current average trust score with color coding (green for ≥85, yellow for ≥70, red for <70).
+
+##### Lowest Trust Sessions
+Table listing the sessions with the lowest trust scores, including:
+
+Session ID
+Question text
+Trust score
+Reason for low trust
+Suggested remediation actions
+Drift Monitor
+The Drift Monitor page detects and displays behavioral changes in the RAG system over time.
+
+##### Drift Types Explained
+Topic Drift: Detected when the most frequent user topic shifts from historical patterns. Indicates changing user interests or emerging use cases not covered by the knowledge base.
+
+Retrieval Drift: Detected when average similarity scores drop by a configurable threshold (default 0.15). Indicates degradation in retrieval quality, possibly due to:
+
+Knowledge base staleness
+Embedding model drift
+Changes in query patterns
+Knowledge Drift: Detected when previously successful questions become weakly retrievable. Indicates that the knowledge base coverage has degraded for known topics.
+
+When Each Indicates a Problem
+Topic Drift: Problem when the new topic is not well-covered by existing documentation, suggesting a knowledge gap
+Retrieval Drift: Problem when the drop is ≥0.15 (medium) or ≥0.30 (high), indicating systemic retrieval issues
+Knowledge Drift: Problem when recent average similarity falls below the weak threshold (default 0.5), indicating critical knowledge coverage loss
+Drift Events Table
+Lists all detected drift events with:
+
+Drift type
+Severity (high/medium/low)
+Description
+Timestamp
+Affected components
+Knowledge Gaps
+The Knowledge Gaps page identifies recurring topics where the knowledge base provides weak or no coverage.
+
+##### Metrics Explained
+Total Gaps: The number of distinct topic clusters with weak retrieval patterns.
+
+Occurrences: The total number of questions that exhibited weak retrieval across all gaps.
+
+Affected Sessions: The number of unique sessions impacted by knowledge gaps.
+
+New This Week: The number of gap occurrences detected in the last 7 days.
+
+##### Empty State Behavior
+When no knowledge gaps exist, the page displays:
+
+A professional empty state with icon and message
+"No knowledge gaps detected" confirmation
+Guidance that the knowledge base is well-covered
+Gaps Table
+Lists each knowledge gap with:
+
+Topic: The clustered topic name (title-cased)
+Occurrences: How many times this gap was detected
+Affected Sessions: Number of unique sessions impacted
+Priority: High (≥6 occurrences), Medium (≥3), Low (<3)
+First Seen: Date when the gap was first detected
+Trend: New (first seen this week), Up (increasing frequency), Steady (stable)
+Recommendation: Suggested remediation action
+Missing Topics Chart
+Bar chart showing the top 6 missing topics by occurrence count.
+
+##### Growth Trend
+Line chart showing the cumulative growth of knowledge gap occurrences over time.
+
+##### Recommended Documents
+List of suggested markdown documents to create, with priority and reasoning.
+
+##### Reports
+The Reports page provides audit reporting and export capabilities for compliance and governance review.
+
+##### Audit Reports
+The system supports multiple report types:
+
+Audit Report: Comprehensive session audit including:
+
+Total sessions audited
+Average trust score
+Average latency
+Weak retrieval count
+Knowledge gap count
+Drift event count
+Recent session listings with trust scores
+Trust Report: Detailed trust analysis including:
+
+Sessions with trust scores
+Average, highest, and lowest trust
+Confidence levels
+Trust score explanations
+Drift Report: Drift event analysis including:
+
+Total drift events
+Event severity distribution
+Event descriptions and timestamps
+Knowledge Report: Knowledge base health including:
+
+Indexed documents with retrieval counts
+Average similarity per document
+Knowledge gaps with recommendations
+Compliance Report: Regulatory compliance summary including:
+
+Feedback entries
+Knowledge gaps
+Drift events
+Average trust score
+Export Formats
+Reports can be exported in three formats:
+
+JSON: Full structured data with all fields
+CSV: Tabular data for spreadsheet analysis
+PDF: Human-readable formatted report (generated in-browser)
+Report Preview
+Each report type shows a text preview before export, including:
+
+Generation timestamp
+Key metrics summary
+Top records (sessions, gaps, drift events, etc.)
+Session Summaries
+Reports include session-level summaries with:
+
+Session ID
+User ID
+Timestamp
+Trust score
+Key metadata
+Settings
+The Settings page provides configuration for the governance platform.
+
+##### General
+Basic platform settings including:
+
+Platform name and description
+Timezone configuration
+Session timeout settings
+Models
+Model configuration including:
+
+Gemini model version
+Embedding model selection
+Prompt version tracking
+Knowledge base version
+Knowledge Base
+Knowledge base management including:
+
+Document ingestion settings
+Chunk size and overlap
+Similarity thresholds
+Top-k retrieval configuration
+Alerts
+Alert configuration including:
+
+Trust score thresholds
+Weak retrieval thresholds
+Drift detection sensitivity
+Knowledge gap severity thresholds
+Access Control
+User and role management including:
+
+User permissions
+Role-based access control
+Audit trail settings
+System Health
+System monitoring including:
+
+Database connection status
+Storage usage
+Performance metrics
+Error rates
+Governance Metrics
+The system computes the following metrics for governance and dashboard analytics.
+
+##### Trust Score
+Definition: A composite score (0-100) representing the overall trustworthiness of an AI response.
+
+Computation: Weighted sum of five factors:
+
+Evidence Strength (35%): Average similarity of retrieved chunks
+Retrieval Quality (20%): Ratio of successful retrievals
+Latency Factor (15%): Performance penalty (lower is better)
+Diversity Weight (10%): Source document diversity
+Source: trust_engine.py
+
+##### Similarity
+Definition: Semantic similarity score between query and retrieved chunks (0-1 scale).
+
+Computation: Cosine similarity between query embedding and chunk embeddings from ChromaDB.
+
+Source: Backend RAG pipeline, stored in retrievals.similarity_score
+
+##### Retrieval Quality
+Definition: Binary success indicator for retrieval operations (0 or 1).
+
+Computation: 1.0 if retrieval is not weak, 0.0 if weak. Weak retrieval is defined by the RAG pipeline's threshold.
+
+Source: trust_engine.py
+##### Evidence Strength
+Definition: Normalized average similarity of retrieved chunks (0-1).
+
+Computation: Mean of all similarity scores for retrieved chunks, clamped to [0,1].
+
+Source: trust_engine.py
+
+##### Source Diversity
+Definition: Ratio of unique documents to total retrieved chunks (0-1).
+
+Computation: len(unique_documents) / len(retrieved_chunks)
+
+Source: trust_engine.py
+
+##### Latency
+Definition: Total response time in milliseconds.
+
+Computation: Measured from request start to response completion using perf_counter().
+
+Source: auditor.py
+
+##### Weak Retrieval Count
+Definition: Number of sessions where retrieval quality was poor.
+
+Computation: Count of sessions where rag_result.retrieval_weak is True.
+
+Source: sqlite_store.py (computed from trace data)
+
+##### Drift Count
+Definition: Number of detected drift events in the system.
+
+Computation: Count of rows in drift_events table.
+
+Source: sqlite_store.py
+
+##### Knowledge Gap Count
+Definition: Number of detected knowledge coverage gaps.
+
+Computation: Count of rows in knowledge_gaps table.
+
+Source: sqlite_store.py
+
+##### Governance Workflow
+The complete governance workflow from user query to dashboard metrics:
+
+
+
+
+
+##### Project Architecture (Governance Extension)
+The governance layer extends the existing RAG architecture with enterprise capabilities:
+
+
+
+User
+↓
+Streamlit User Portal (app/app.py)
+↓
+RAG Pipeline (backend/rag_pipeline.py)
+    → ChromaDB (Vector Retrieval)
+    → Gemini API (LLM Response)
+↓
+Governance Engine (governance/auditor.py)
+    → TraceCollector (Runtime Observability)
+    → PIIRedactor (Data Privacy)
+    → TrustEngine (Trust Scoring)
+    → SummaryGenerator (Audit Summaries)
+    → TimelineBuilder (Decision Replay)
+    → DriftDetector (Pattern Detection)
+    → KnowledgeGapDetector (Coverage Analysis)
+    → ReportGenerator (Compliance Reporting)
+↓
+SQLiteGovernanceStore (database/sqlite_store.py)
+    → Sessions, Messages, Traces
+    → Retrievals, Tool Calls
+    → Trust Scores, Knowledge Gaps
+    → Drift Events, Feedback
+    → Reports
+↓
+Governance Console (frontend/admin/)
+    → Overview (Platform Health)
+    → Trust Analyzer (Score Analysis)
+    → Drift Monitor (Pattern Detection)
+    → Knowledge Gaps (Coverage Analysis)
+    → Reports (Audit & Export)
+    → Sessions (Conversation Audit)
+    → Decision Replay (Trace Inspection)
+    → Knowledge Health (Document Analytics)
+Governance modules are located in governance/ and the admin dashboard in frontend/admin/.

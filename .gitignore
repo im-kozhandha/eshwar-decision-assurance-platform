@@ -1,33 +1,56 @@
-# Environment & secrets
+# ==========================
+# Environment & Secrets
+# ==========================
 .env
+.env.*
+!.env.example
 
+# Streamlit
+.streamlit/secrets.toml
+
+# ==========================
 # Python
+# ==========================
 __pycache__/
 *.py[cod]
+*.pyo
+*.pyd
 *.egg-info/
 .venv/
 venv/
 env/
 
-# Vector DB (regenerated from docs)
+# ==========================
+# Vector Database
+# ==========================
 data/chroma_db/*
 !data/chroma_db/.gitkeep
 
+# ==========================
+# SQLite (optional)
+# ==========================
+
+*.sqlite
+*.sqlite3
+
+# ==========================
 # IDE / OS
-.idea/
+# ==========================
 .vscode/
+.idea/
 .DS_Store
 Thumbs.db
 
-# Streamlit
-.streamlit/secrets.toml
-
-# Logs & test artifacts
+# ==========================
+# Logs / Tests
+# ==========================
 *.log
 .pytest_cache/
 .coverage
 htmlcov/
 
-# ML / embedding caches (rebuilt on deploy)
+# ==========================
+# ML Caches
+# ==========================
 .cache/
 huggingface/

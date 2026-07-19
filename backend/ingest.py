@@ -28,7 +28,7 @@ def load_markdown_docs(docs_dir: Path | None = None) -> list[Document]:
     for path in sorted(folder.glob("**/*.md")):
         loader = TextLoader(str(path), encoding="utf-8")
         for doc in loader.load():
-            doc.metadata["source"] = path.name
+            doc.metadata["source"] = path.name   #loads metadata with filename, but we want relative path from data/docs for better traceability
             doc.metadata["filepath"] = str(path.relative_to(folder.parent.parent))
             documents.append(doc)
     return documents
@@ -67,7 +67,7 @@ def ingest_knowledge_base(
 
     if reset:
         reset_vectorstore(cfg)
-
+# Load markdown files with source metadata, chunk them, and add to ChromaDB
     raw_docs = load_markdown_docs(folder)
     chunks = chunk_documents(raw_docs, cfg)
     added = add_documents(chunks, cfg)
